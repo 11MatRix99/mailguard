@@ -1,0 +1,27 @@
+PASS E01 expected Benign
+PASS E02 expected Phishing
+PASS E03 expected Benign
+PASS E04 expected Suspicious
+PASS E05 expected Phishing
+PASS E06 expected Phishing
+PASS E07 expected Benign
+PASS E08 expected Phishing
+PASS E09 expected Suspicious
+PASS E10 expected Suspicious
+PASS Original IDs do not determine verdict
+PASS Body only advice stays uncertain
+PASS Unseen external credential request
+PASS Unseen sign-in request with external URL
+PASS Unseen payment + bypass + urgency
+PASS Unknown text stays suspicious
+PASS Authentication passes do not override lure
+PASS Missing metadata evidence present
+PASS Reversed timeline detected
+PASS E07 actual filename and byte count
+PASS E08 inert payload is not an executable
+PASS E07 attachment hash matches original
+PASS HTML destination parsed without rendering
+PASS Base64 body decoded
+PASS Malformed date becomes unresolved
+PASS Nested MIME input limit
+26/26 local checks passed. Training checks, not real-world accuracy.

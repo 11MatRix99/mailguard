@@ -1,0 +1,25 @@
+const assert=require('node:assert/strict');
+const {analyze,parse}=require('../engine.js');
+const samples=require('../samples.json');
+let count=0;
+function check(name,run){run();count++;console.log('PASS '+name);}
+const expected={E01:'Benign',E02:'Phishing',E03:'Benign',E04:'Suspicious',E05:'Phishing',E06:'Phishing',E07:'Benign',E08:'Phishing',E09:'Suspicious',E10:'Suspicious'};
+for(const s of samples)check(s.id+' expected '+expected[s.id],()=>assert.equal(analyze(s.raw).verdict,expected[s.id]));
+const sample=id=>samples.find(s=>s.id===id).raw;
+check('Original IDs do not determine verdict',()=>assert.equal(analyze(sample('E06').replaceAll('E06','UNSEEN-42')).verdict,'Phishing'));
+check('Body only advice stays uncertain',()=>assert.equal(analyze('Never share your password.').verdict,'Suspicious'));
+check('Unseen external credential request',()=>assert.equal(analyze('From: help@attacker.example\nTo: user@company.example\n\nPlease enter your password at https://login-attacker.example/check').verdict,'Phishing'));
+check('Unseen sign-in request with external URL',()=>assert.equal(analyze('Please sign in at https://external.invalid').verdict,'Phishing'));
+check('Unseen payment + bypass + urgency',()=>assert.equal(analyze('Please change the bank account urgently. Skip phone verification.').verdict,'Phishing'));
+check('Unknown text stays suspicious',()=>assert.equal(analyze('Just a message.').verdict,'Suspicious'));
+check('Authentication passes do not override lure',()=>assert.equal(analyze(sample('E06')).verdict,'Phishing'));
+check('Missing metadata evidence present',()=>assert.ok(analyze(sample('E04')).evidence.some(e=>e.label==='Incomplete headers')));
+check('Reversed timeline detected',()=>assert.ok(analyze(sample('E10')).evidence.some(e=>e.label==='Reversed delivery time')));
+check('E07 actual filename and byte count',()=>{const a=analyze(sample('E07')).attachments[0];assert.equal(a.name,'reading-list.txt');assert.equal(a.size,77);});
+check('E08 inert payload is not an executable',()=>{const a=analyze(sample('E08')).attachments[0];assert.equal(a.size,122);assert.equal(a.name,'delivery-note-placeholder.txt');});
+check('E07 attachment hash matches original',()=>{const a=analyze(sample('E07')).attachments[0];assert.equal(require('node:crypto').createHash('sha256').update(a.payload).digest('hex'),'f93ba106baf7713569acbf94ef3d8e69c64de50e08de864f8bcbc61b4d75c909');});
+check('HTML destination parsed without rendering',()=>{const r=analyze('From: sender@evil.invalid\nTo: user@company.invalid\nContent-Type: text/html\n\n<p>Please enter your password</p><a href="https://evil.invalid/signin">Click here</a><script>alert(1)</script>');assert.equal(r.verdict,'Phishing');assert.ok(!r.body.includes('alert(1)'));assert.ok(r.urls.includes('https://evil.invalid/signin'));});
+check('Base64 body decoded',()=>{const m=parse('Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\n'+Buffer.from('Hello world').toString('base64'));assert.equal(m.text,'Hello world');});
+check('Malformed date becomes unresolved',()=>{const r=analyze(sample('E01').replace('Fri, 18 Dec 2026 09:03:19','not-a-date'));assert.equal(r.verdict,'Suspicious');});
+check('Nested MIME input limit',()=>{let body='Content-Type: text/plain\n\nx';for(let i=0;i<15;i++)body='Content-Type: multipart/mixed; boundary="b'+i+'"\n\n--b'+i+'\n'+body+'\n--b'+i+'--';assert.throws(()=>parse(body));});
+console.log(`${count}/${count} local checks passed. Training checks, not real-world accuracy.`);
